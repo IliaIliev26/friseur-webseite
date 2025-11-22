@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Terminplan - Friseursalon Trier</title>
+  <style>
+    :root{--bg:#f7f7fb;--card:#ffffff;--accent:#3b82f6;--muted:#6b7280;--ok:#10b981;--warn:#f59e0b;--bad:#ef4444}
+    body{font-family:Inter, system-ui, Arial, sans-serif;background:var(--bg);margin:0;color:#111}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;gap:16px;align-items:center;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
+    .controls{display:flex;gap:12px;align-items:center}
+    input,select,button{font-size:14px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px}
+    button.primary{background:var(--accent);color:#fff;border:none}
+    .grid{display:grid;grid-template-columns:120px 1fr;gap:12px;margin-top:14px}
+    .times{display:flex;flex-direction:column;gap:6px}
+    .times div{height:44px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+    .schedule{overflow:auto}
+    .row{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:6px}
+    .cell{min-height:44px;border-radius:8px;background:#fafafa;border:1px dashed #eef2ff;display:flex;align-items:center;justify-content:center;padding:6px;position:relative}
+    .cell.empty{cursor:pointer}
+    .appt{position:absolute;left:4px;right:4px;top:4px;bottom:4px;border-radius:8px;padding:6px;color:#fff;font-size:13px;display:flex;flex-direction:column;justify-content:center}
+    .status-ok{background:var(--ok)}
+    .status-pending{background:var(--warn)}
+    .status-missed{background:var(--bad)}
+    .legend{display:flex;gap:8px;align-items:center;margin-top:8px}
+    .legend span{display:inline-flex;align-items:center;gap:6px}
+    .pill{width:14px;height:14px;border-radius:4px;display:inline-block}
+    .sidebar{display:flex;flex-direction:column;gap:8px}
+    .list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+    .item{display:flex;justify-content:space-between;gap:8px;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+    footer{margin-top:18px;text-align:right;color:var(--muted)}
+    /* modal */
+    .modal-back{position:fixed;inset:0;background:rgba(2,6,23,0.4);display:none;align-items:center;justify-content:center}
+    .modal{background:var(--card);padding:14px;border-radius:12px;width:400px;max-width:92%}
+    label{display:block;margin:8px 0 6px;font-size:13px}
+    .row-inline{display:flex;gap:8px}
+    .tiny{font-size:12px;color:var(--muted)}
+    .btn-ghost{background:transparent;border:1px solid #e5e7eb}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}} 
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Terminplan — Friseursalon Trier</h1>
+        <div class="small">Team: Ilia, Omar, Khalid • Demo-Web-App für das Prüfungsprojekt</div>
+      </div>
+      <div style="margin-left:auto" class="controls">
+        <input type="date" id="datePicker">
+        <select id="viewLength"><option value="1">Tag</option><option value="5" selected>Mo–Fr (5 Tage)</option><option value="7">Woche (7 Tage)</option></select>
+        <button id="addApptBtn" class="primary">Termin hinzufügen</button>
+      </div>
+    </header>
+
+    <div class="card grid">
+      <div class="sidebar">
+        <div class="card">
+          <strong>Stylisten</strong>
+          <div class="list" id="stylistList"></div>
+          <div style="margin-top:8px">
+            <input id="newStylist" placeholder="Neuen Stylisten hinzufügen" />
+            <button id="addStylist" class="btn-ghost" style="margin-left:6px">Hinzufügen</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong>Services</strong>
+          <div class="small">Standard-Services (klick zum Bearbeiten)</div>
+          <div class="list" id="serviceList"></div>
+          <div style="margin-top:8px">
+            <input id="newService" placeholder="Neuen Service (z. B. Herrenhaarschnitt)" />
+            <button id="addService" class="btn-ghost" style="margin-left:6px">Hinzufügen</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong>Speichern & Export</strong>
+          <div style="margin-top:8px">
+            <button id="exportCSV">Export CSV</button>
+            <button id="clearAll" class="btn-ghost">Alle Daten löschen</button>
+          </div>
+          <div class="legend">
+            <span><i class="pill" style="background:var(--ok)"></i><small>Bestätigt</small></span>
+            <span><i class="pill" style="background:var(--warn)"></i><small>Erinnert</small></span>
+            <span><i class="pill" style="background:var(--bad)"></i><small>No-Show</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card schedule">
+        <div id="scheduleContainer"></div>
+      </div>
+    </div>
+
+    <footer class="small">Die App speichert Daten lokal im Browser (localStorage). Für Live-Betrieb: Integration mit Google Calendar / Buchungs-API empfohlen.</footer>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-back" id="modalBack">
+    <div class="modal card" role="dialog" aria-modal="true">
+      <h3 id="modalTitle">Neuen Termin</h3>
+      <label>Datum</label>
+      <input type="date" id="m_date">
+      <div class="row-inline">
+        <div style="flex:1"><label>Uhrzeit</label><input type="time" id="m_time"></div>
+        <div style="flex:1"><label>Dauer (Min)</label><input type="number" id="m_dur" value="30"></div>
+      </div>
+      <label>Stylist</label>
+      <select id="m_stylist"></select>
+      <label>Service</label>
+      <select id="m_service"></select>
+      <label>Kundenname</label>
+      <input id="m_name" placeholder="Max Mustermann">
+      <label>Telefon</label>
+      <input id="m_phone" placeholder="0151...">
+      <label>Status</label>
+      <select id="m_status"><option value="pending">Offen</option><option value="ok">Bestätigt</option><option value="missed">No-Show</option></select>
+      <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
+        <button id="modalCancel" class="btn-ghost">Abbrechen</button>
+        <button id="modalSave" class="primary">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Simple single-file scheduler with localStorage persistence ---
+    const LS_KEY = 'terminplan_salon_trier_v1';
+    const defaultData = {
+      stylists: ['Anna','Omar','Lea'],
+      services: ['Herrenhaarschnitt','Damenhaarschnitt','Färben','Waschen & Föhnen'],
+      appts: []
+    };
+
+    let data = JSON.parse(localStorage.getItem(LS_KEY) || 'null') || defaultData;
+
+    // UI refs
+    const datePicker = document.getElementById('datePicker');
+    const viewLength = document.getElementById('viewLength');
+    const scheduleContainer = document.getElementById('scheduleContainer');
+    const stylistList = document.getElementById('stylistList');
+    const serviceList = document.getElementById('serviceList');
+    const newStylist = document.getElementById('newStylist');
+    const addStylist = document.getElementById('addStylist');
+    const newService = document.getElementById('newService');
+    const addService = document.getElementById('addService');
+
+    // modal
+    const modalBack = document.getElementById('modalBack');
+    const m_date = document.getElementById('m_date');
+    const m_time = document.getElementById('m_time');
+    const m_dur = document.getElementById('m_dur');
+    const m_stylist = document.getElementById('m_stylist');
+    const m_service = document.getElementById('m_service');
+    const m_name = document.getElementById('m_name');
+    const m_phone = document.getElementById('m_phone');
+    const m_status = document.getElementById('m_status');
+    const modalSave = document.getElementById('modalSave');
+    const modalCancel = document.getElementById('modalCancel');
+    const addApptBtn = document.getElementById('addApptBtn');
+
+    // helpers
+    function save(){ localStorage.setItem(LS_KEY, JSON.stringify(data)); }
+    function fmtDate(d){ return d.toISOString().slice(0,10); }
+    function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+
+    // render lists
+    function renderStylistList(){ stylistList.innerHTML=''; data.stylists.forEach((s,i)=>{
+      const el=document.createElement('div'); el.className='item';
+      el.innerHTML = `<div>${s}</div><div><button data-i='${i}' class='btn-ghost small deleteStylist'>Löschen</button></div>`;
+      stylistList.appendChild(el);
+    }); populateModalSelects(); }
+    function renderServiceList(){ serviceList.innerHTML=''; data.services.forEach((s,i)=>{
+      const el=document.createElement('div'); el.className='item';
+      el.innerHTML = `<div>${s}</div><div><button data-i='${i}' class='btn-ghost small deleteService'>Löschen</button></div>`;
+      serviceList.appendChild(el);
+    }); populateModalSelects(); }
+
+    addStylist.onclick = ()=>{ const v=newStylist.value.trim(); if(!v) return; data.stylists.push(v); newStylist.value=''; renderStylistList(); save(); }
+    addService.onclick = ()=>{ const v=newService.value.trim(); if(!v) return; data.services.push(v); newService.value=''; renderServiceList(); save(); }
+
+    document.addEventListener('click', e=>{
+      if(e.target.classList.contains('deleteStylist')){ const i=+e.target.dataset.i; data.stylists.splice(i,1); renderStylistList(); save(); }
+      if(e.target.classList.contains('deleteService')){ const i=+e.target.dataset.i; data.services.splice(i,1); renderServiceList(); save(); }
+    });
+
+    function populateModalSelects(){ m_stylist.innerHTML=''; m_service.innerHTML=''; data.stylists.forEach(s=>{ m_stylist.appendChild(new Option(s,s)); }); data.services.forEach(s=>{ m_service.appendChild(new Option(s,s)); }); }
+
+    // schedule render
+    function renderSchedule(){ scheduleContainer.innerHTML=''; const cols = parseInt(viewLength.value,10); scheduleContainer.style.setProperty('--cols',cols);
+      const baseDate = new Date(datePicker.value || new Date().toISOString().slice(0,10));
+      // timeslots 09:00 - 18:00 by 30min
+      const times=[]; for(let h=9;h<18;h++){ times.push(`${String(h).padStart(2,'0')}:00`); times.push(`${String(h).padStart(2,'0')}:30`); }
+      // left column times
+      const left = document.createElement('div'); left.className='times';
+      times.forEach(t=>{ const d=document.createElement('div'); d.textContent=t; left.appendChild(d); });
+      // right: columns grid
+      const right = document.createElement('div');
+      right.appendChild(renderHeaderRow(baseDate,cols));
+      times.forEach(t=>{ const row = document.createElement('div'); row.className='row';
+        for(let c=0;c<cols;c++){
+          const cell = document.createElement('div'); cell.className='cell empty';
+          const day = addDays(baseDate,c); const dateKey = fmtDate(day);
+          cell.dataset.date = dateKey; cell.dataset.time = t; cell.dataset.col = c;
+          // find appointment matching this slot and stylist index (if multiple stylists shown by columns?)
+          // For simplicity: each column shows all stylists stacked; we'll place appts inside cell by matching date+time
+          const appt = data.appts.find(a=>a.date===dateKey && a.time===t);
+          if(appt){ const ap = document.createElement('div'); ap.className='appt '+statusClass(appt.status);
+            ap.innerHTML = `<strong>${appt.name}</strong><small class='tiny'>${appt.service} • ${appt.stylist}</small>`;
+            ap.onclick = ()=> openEditAppt(appt.id);
+            cell.appendChild(ap); cell.classList.remove('empty');
+          } else {
+            cell.onclick = ()=> openNewAt(dateKey,t);
+          }
+          row.appendChild(cell);
+        }
+        right.appendChild(row);
+      });
+
+      const gridWrap = document.createElement('div'); gridWrap.style.display='grid'; gridWrap.style.gridTemplateColumns='120px 1fr'; gridWrap.appendChild(left); gridWrap.appendChild(right);
+      scheduleContainer.appendChild(gridWrap);
+    }
+
+    function renderHeaderRow(baseDate,cols){ const header = document.createElement('div'); header.style.display='grid'; header.style.gridTemplateColumns=`repeat(${cols},1fr)`; header.style.gap='6px'; header.style.marginBottom='8px';
+      for(let c=0;c<cols;c++){ const day = addDays(baseDate,c); const el = document.createElement('div'); el.className='cell'; el.style.minHeight='36px'; el.style.display='flex'; el.style.alignItems='center'; el.style.justifyContent='center'; el.innerHTML = `<strong>${day.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</strong>`; header.appendChild(el); }
+      return header;
+    }
+
+    function statusClass(s){ if(s==='ok') return 'status-ok'; if(s==='missed') return 'status-missed'; return 'status-pending'; }
+
+    // open modal
+    let editingId = null;
+    function openNewAt(date,time){ editingId = null; document.getElementById('modalTitle').textContent='Neuen Termin'; m_date.value=date; m_time.value=time; m_dur.value=30; m_name.value=''; m_phone.value=''; m_status.value='pending'; modalBack.style.display='flex'; }
+    function openEditAppt(id){ const ap = data.appts.find(a=>a.id===id); if(!ap) return; editingId = id; document.getElementById('modalTitle').textContent='Termin bearbeiten'; m_date.value=ap.date; m_time.value=ap.time; m_dur.value=ap.duration; m_stylist.value=ap.stylist; m_service.value=ap.service; m_name.value=ap.name; m_phone.value=ap.phone; m_status.value=ap.status; modalBack.style.display='flex'; }
+
+    modalCancel.onclick = ()=> { modalBack.style.display='none'; editingId=null; };
+
+    modalSave.onclick = ()=>{
+      const ap = {
+        id: editingId || ('id'+Date.now()),
+        date: m_date.value,
+        time: m_time.value,
+        duration: parseInt(m_dur.value,10)||30,
+        stylist: m_stylist.value,
+        service: m_service.value,
+        name: m_name.value.trim() || 'Gast',
+        phone: m_phone.value.trim(),
+        status: m_status.value
+      };
+      if(editingId){ const idx = data.appts.findIndex(a=>a.id===editingId); data.appts[idx]=ap; }
+      else data.appts.push(ap);
+      save(); modalBack.style.display='none'; renderSchedule(); editingId=null;
+    }
+
+    // edit by clicking appt: additionally offer reminder action (mailto)
+    function openEditAppt(id){ const ap = data.appts.find(a=>a.id===id); if(!ap) return; editingId = id; document.getElementById('modalTitle').textContent='Termin bearbeiten'; m_date.value=ap.date; m_time.value=ap.time; m_dur.value=ap.duration; populateModalSelects(); m_stylist.value=ap.stylist; m_service.value=ap.service; m_name.value=ap.name; m_phone.value=ap.phone; m_status.value=ap.status; modalBack.style.display='flex'; }
+
+    // helpers: export CSV
+    document.getElementById('exportCSV').onclick = ()=>{
+      const rows = [['id','date','time','duration','stylist','service','name','phone','status']];
+      data.appts.forEach(a=>rows.push([a.id,a.date,a.time,a.duration,a.stylist,a.service,a.name,a.phone,a.status]));
+      const csv = rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='termine.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    // clear all
+    document.getElementById('clearAll').onclick = ()=>{ if(confirm('Alle lokalen Daten löschen?')){ data=JSON.parse(JSON.stringify(defaultData)); save(); renderAll(); }}
+
+    // add default stylist/service on load
+    function renderAll(){ renderStylistList(); renderServiceList(); populateModalSelects(); if(!datePicker.value) datePicker.value=new Date().toISOString().slice(0,10); renderSchedule(); }
+
+    // add appointment button
+    addApptBtn.onclick = ()=> openNewAt(datePicker.value, '09:00');
+
+    // click on cell to add
+    scheduleContainer.addEventListener('click', e=>{});
+
+    // init
+    renderAll();
+
+    // keep UI reactive
+    viewLength.onchange = ()=> renderSchedule(); datePicker.onchange = ()=> renderSchedule();
+  </script>
+</body>
+</html>
